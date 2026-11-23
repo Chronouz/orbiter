@@ -1,0 +1,33 @@
+# === Gradle, Kotlin, Android Studio & Build Outputs ===
+.gradle/
+.kotlin/
+.idea/
+**/build/
+local.properties
+output/
+captures/
+*.iml
+
+# === Android Packages & Native Libraries (>260 MB llama.cpp .so) ===
+*.apk
+*.aab
+*.ap_
+*.dex
+app/src/main/jniLibs/
+*.so
+*.gguf
+
+# === Device Debug Dumps & Scratch Captures ===
+dump.xml
+*_dump.xml
+a11y_screen.png
+current_calc.png
+screen_now.png
+
+# === Python, Logs, & OS ===
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

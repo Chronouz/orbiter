@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Orbiter</string>
+    <string name="accessibility_service_label">Orbiter Agent Accessibility</string>
+    <string name="accessibility_service_description">Layanan aksesibilitas Orbiter untuk membaca struktur UI dan mengeksekusi perintah otomatis pada aplikasi target seperti Resonance.</string>
+    <string name="start_bubble">Aktifkan Floating Bubble</string>
+    <string name="stop_bubble">Nonaktifkan Floating Bubble</string>
+    <string name="permission_overlay_needed">Izin Overlay diperlukan untuk menampilkan bubble melayang.</string>
+    <string name="permission_a11y_needed">Izin Aksesibilitas diperlukan untuk mengontrol aplikasi target.</string>
+</resources>
+

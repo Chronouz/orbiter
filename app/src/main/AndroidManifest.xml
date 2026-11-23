@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Permissions required for Floating Bubble Overlay and Background Services -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Query packages to detect and launch target apps like Resonance -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <!-- Localhost networking for edge SLM engine bridge -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- External Storage Access for persistent GGUF models -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/bg_bubble"
+        android:label="@string/app_name"
+        android:roundIcon="@drawable/bg_bubble"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Orbiter"
+        android:usesCleartextTraffic="true"
+        android:requestLegacyExternalStorage="true"
+        tools:targetApi="34">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Orbiter">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Floating Bubble Overlay Service -->
+        <service
+            android:name=".service.FloatingBubbleService"
+            android:enabled="true"
+            android:exported="true"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Edge SLM Autonomous Floating Agent Overlay" />
+        </service>
+
+        <!-- Command Broadcast Receiver for Automated Agent Intent Execution -->
+        <receiver
+            android:name=".receiver.OrbiterCommandReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.skripsi.orbiter.EXECUTE_INTENT" />
+                <action android:name="com.skripsi.orbiter.ACTION_TERMINATE" />
+                <action android:name="com.skripsi.orbiter.ACTION_SWITCH_MODEL" />
+                <action android:name="com.skripsi.orbiter.ACTION_STOP_SERVER" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Android Accessibility Service for Perception & UI Action Injection -->
+        <service
+            android:name=".service.OrbiterAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+    </application>
+
+</manifest>
+
