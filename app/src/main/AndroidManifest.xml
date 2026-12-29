@@ -63,6 +63,7 @@
                 <action android:name="com.skripsi.orbiter.ACTION_TERMINATE" />
                 <action android:name="com.skripsi.orbiter.ACTION_SWITCH_MODEL" />
                 <action android:name="com.skripsi.orbiter.ACTION_STOP_SERVER" />
+                <action android:name="com.skripsi.orbiter.ACTION_INSPECT_TREE" />
             </intent-filter>
         </receiver>
 

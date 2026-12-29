@@ -51,6 +51,7 @@ class OrbiterAgentEngine(private val context: Context) {
         selectedModel: String = "LFM3 1.7B",
         useSatPruning: Boolean = true,
         maxTurns: Int = 5,
+        satMaxNodes: Int = 15,
         setOverlayVisible: (Boolean) -> Unit = {},
         onProgress: (String) -> Unit
     ): Pair<String, String> = withContext(Dispatchers.IO) {
@@ -170,7 +171,7 @@ class OrbiterAgentEngine(private val context: Context) {
                 }
 
                 // B. Serialize RAW vs SAT-Pruned UI Tree
-                val pruneResult = pruner.pruneTree(rootNode)
+                val pruneResult = pruner.pruneTree(rootNode, maxNodes = satMaxNodes)
                 val screenJson = if (useSatPruning) pruneResult.compactJson else pruneResult.rawJson
                 val interactiveNodes = pruneResult.interactiveNodes
                 val rawNodes = maxOf(1, pruneResult.totalRawNodes)
@@ -279,8 +280,41 @@ class OrbiterAgentEngine(private val context: Context) {
                     break
                 }
 
-                // E. Validate with Safety Sandbox
-                val validated = safetyGuard.validate(command)
+                // E. Validate with Safety Sandbox (catching SecurityException explicitly preserves turn telemetry)
+                val validated = try {
+                    safetyGuard.validate(command, currentPkg)
+                } catch (secEx: SecurityException) {
+                    lastErrorStatus = "SAFETY_BLOCKED"
+                    Log.w(tag, "Turn $currentTurn blocked by safety guardrail: ${secEx.message}")
+                    turnSummaries.add("Turn $currentTurn [SAFETY_BLOCKED]: ${secEx.message}")
+                    turnDetails.add(
+                        mapOf(
+                            "turn" to currentTurn,
+                            "app" to currentPkg,
+                            "action" to command.action,
+                            "target" to (command.elementId ?: command.targetPackage),
+                            "exec_ok" to false,
+                            "raw_nodes" to pruneResult.totalRawNodes,
+                            "pruned_nodes" to prunedNodes,
+                            "raw_chars" to rawChars,
+                            "pruned_chars" to prunedChars,
+                            "sent_chars" to sentChars,
+                            "prune_ms" to pruneResult.pruneOverheadMs,
+                            "ttft_ms" to slmResult.ttftMs,
+                            "tpot_ms" to slmResult.tpotMs,
+                            "tps" to slmResult.tps,
+                            "prompt_ms" to slmResult.promptMs,
+                            "predicted_ms" to slmResult.predictedMs,
+                            "prompt_tokens" to slmResult.promptTokens,
+                            "completion_tokens" to slmResult.completionTokens,
+                            "cache_n" to slmResult.cacheN,
+                            "total_turn_ms" to slmResult.totalTimeMs,
+                            "error_status" to "SAFETY_BLOCKED",
+                            "raw_output" to slmResult.rawOutput
+                        )
+                    )
+                    break
+                }
 
                 // Convergence check: If agent repeats identical action & target, state has converged (AppAgent / Mobile-Agent)
                 val currentTarget = validated.elementId ?: validated.targetPackage
@@ -391,6 +425,7 @@ class OrbiterAgentEngine(private val context: Context) {
                     "model_requested" to selectedModel,
                     "model_file" to resolvedModelFileName,
                     "use_sat" to useSatPruning,
+                    "sat_max_nodes" to satMaxNodes,
                     "prompt" to userPrompt,
                     "turns" to currentTurn,
                     "is_task_complete" to isTaskComplete,
@@ -427,6 +462,7 @@ class OrbiterAgentEngine(private val context: Context) {
                     "model_requested" to selectedModel,
                     "model_file" to resolvedModelFileName,
                     "use_sat" to useSatPruning,
+                    "sat_max_nodes" to satMaxNodes,
                     "prompt" to userPrompt,
                     "turns" to 0,
                     "is_task_complete" to false,
@@ -447,6 +483,7 @@ class OrbiterAgentEngine(private val context: Context) {
                     "model_requested" to selectedModel,
                     "model_file" to resolvedModelFileName,
                     "use_sat" to useSatPruning,
+                    "sat_max_nodes" to satMaxNodes,
                     "prompt" to userPrompt,
                     "turns" to 0,
                     "is_task_complete" to false,

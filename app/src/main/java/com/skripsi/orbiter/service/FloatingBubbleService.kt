@@ -8,8 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Environment
 import android.os.IBinder
 import android.util.Log
+import com.google.gson.Gson
+import com.skripsi.orbiter.pruner.SatPruner
+import java.io.File
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -80,10 +84,11 @@ class FloatingBubbleService : Service() {
                     ?: currentModel
                 val sat = intent.getBooleanExtra(OrbiterCommandReceiver.EXTRA_SAT, true)
                 val maxTurns = intent.getIntExtra(OrbiterCommandReceiver.EXTRA_MAX_TURNS, 5).coerceIn(1, 10)
+                val maxNodes = intent.getIntExtra(OrbiterCommandReceiver.EXTRA_MAX_NODES, 15)
                 if (!prompt.isNullOrBlank()) {
                     currentModel = model
                     useSatPruning = sat
-                    handleUserMessage(prompt, maxTurns)
+                    handleUserMessage(prompt, maxTurns, maxNodes)
                 }
             }
             OrbiterCommandReceiver.ACTION_TERMINATE -> {
@@ -104,6 +109,55 @@ class FloatingBubbleService : Service() {
                 if (!newModel.isNullOrBlank()) {
                     currentModel = newModel
                     handleModelSwitch(newModel)
+                }
+            }
+            OrbiterCommandReceiver.ACTION_INSPECT_TREE -> {
+                val sampleTag = intent.getStringExtra(OrbiterCommandReceiver.EXTRA_TAG) ?: "latest"
+                serviceScope.launch(Dispatchers.IO) {
+                    val a11y = OrbiterAccessibilityService.instance
+                    if (a11y == null) {
+                        Log.e("ORBITER_PRESURVEY", "ERR tag=$sampleTag reason=A11Y_OFFLINE")
+                        return@launch
+                    }
+                    var rootNode = a11y.getCurrentRootNode()
+                    if (rootNode == null) {
+                        delay(300)
+                        rootNode = a11y.getCurrentRootNode()
+                    }
+                    val pkg = rootNode?.packageName?.toString() ?: "null"
+                    val res = SatPruner(includeBounds = true).pruneTree(rootNode)
+                    val payload = mapOf(
+                        "tag" to sampleTag,
+                        "timestamp_ms" to System.currentTimeMillis(),
+                        "package_name" to pkg,
+                        "raw_nodes" to res.totalRawNodes,
+                        "pruned_nodes" to res.totalPrunedNodes,
+                        "interactive_nodes" to res.interactiveNodes.size,
+                        "filtered_interactive_nodes" to res.filteredInteractiveNodes,
+                        "raw_depth" to res.rawDepth,
+                        "pruned_depth" to res.prunedDepth,
+                        "prune_ms" to res.pruneOverheadMs,
+                        "raw_chars" to res.rawJson.length,
+                        "sat_k10_chars" to res.compactK10Json.length,
+                        "sat_k15_chars" to res.compactJson.length,
+                        "sat_k25_chars" to res.compactK25Json.length,
+                        "sat_unbounded_chars" to res.compactUnboundedJson.length,
+                        "raw_json" to res.rawJson,
+                        "compact_k10_json" to res.compactK10Json,
+                        "compact_k15_json" to res.compactJson,
+                        "compact_k25_json" to res.compactK25Json,
+                        "compact_unbounded_json" to res.compactUnboundedJson
+                    )
+                    try {
+                        val outDir = File(Environment.getExternalStorageDirectory(), "Orbiter/logs/presurvey")
+                        if (!outDir.exists()) outDir.mkdirs()
+                        val safeTag = sampleTag.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        val jsonStr = Gson().toJson(payload)
+                        File(outDir, "presurvey_${safeTag}.json").writeText(jsonStr)
+                        Log.i("ORBITER_PRESURVEY", "DONE tag=$safeTag pkg=$pkg raw_nodes=${res.totalRawNodes} pruned_nodes=${res.totalPrunedNodes} filtered=${res.filteredInteractiveNodes} raw_chars=${res.rawJson.length} sat15_chars=${res.compactJson.length} satInf_chars=${res.compactUnboundedJson.length} prune_ms=${res.pruneOverheadMs}")
+                    } catch (e: Exception) {
+                        Log.e("ORBITER_PRESURVEY", "ERR tag=$sampleTag reason=${e.message}")
+                    }
                 }
             }
         }
@@ -380,7 +434,7 @@ class FloatingBubbleService : Service() {
         }
     }
 
-    private fun handleUserMessage(prompt: String, maxTurns: Int = 5) {
+    private fun handleUserMessage(prompt: String, maxTurns: Int = 5, satMaxNodes: Int = 15) {
         chatAdapter.addMessage(ChatMessage(isUser = true, text = prompt))
         val statusTv = cardView.findViewById<TextView>(R.id.tv_agent_status)
         statusTv.text = "● Agent memproses instruksi..."
@@ -396,6 +450,7 @@ class FloatingBubbleService : Service() {
                     selectedModel = currentModel,
                     useSatPruning = useSatPruning,
                     maxTurns = maxTurns,
+                    satMaxNodes = satMaxNodes,
                     onProgress = { progressText ->
                         serviceScope.launch(Dispatchers.Main) {
                             updateDynamicIslandStatus(progressText)

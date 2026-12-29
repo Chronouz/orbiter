@@ -17,20 +17,30 @@ class SatPruner(private val includeBounds: Boolean = true) {
         val json: String,
         val rawJson: String,
         val compactJson: String,
+        val compactUnboundedJson: String,
+        val compactK10Json: String,
+        val compactK25Json: String,
         val interactiveNodes: List<PrunedNode>,
+        val filteredInteractiveNodes: Int,
         val totalRawNodes: Int,
         val totalPrunedNodes: Int,
+        val rawDepth: Int,
+        val prunedDepth: Int,
         val pruneOverheadMs: Long
     )
 
-    fun toCompactJson(nodes: List<PrunedNode>): String {
+    private fun computeFilteredNodes(nodes: List<PrunedNode>): List<PrunedNode> {
         val filtered = nodes.filter { node ->
             (node.txt != null || node.desc != null || node.isEditable) &&
             !node.id.startsWith("framelayout") && !node.id.startsWith("linearlayout") && !node.id.startsWith("viewgroup")
         }.distinctBy { "${it.id}_${it.txt}_${it.desc}" }
+        return if (filtered.isNotEmpty()) filtered else nodes
+    }
 
-        val targetList = if (filtered.isNotEmpty()) filtered else nodes
-        val compactList = targetList.take(15).map { node ->
+    fun toCompactJson(nodes: List<PrunedNode>, maxNodes: Int = 15): String {
+        val targetList = computeFilteredNodes(nodes)
+        val slicedList = if (maxNodes > 0) targetList.take(maxNodes) else targetList
+        val compactList = slicedList.map { node ->
             val map = mutableMapOf<String, Any>("id" to node.id)
             node.txt?.let { map["txt"] = it }
             node.desc?.let { map["desc"] = it }
@@ -40,10 +50,22 @@ class SatPruner(private val includeBounds: Boolean = true) {
         return Gson().toJson(compactList)
     }
 
-    fun pruneTree(root: AccessibilityNodeInfo?): PruneResult {
+    private fun computeMaxDepth(node: PrunedNode?): Int {
+        if (node == null) return 0
+        val children = node.ch
+        if (children.isNullOrEmpty()) return 1
+        var best = 0
+        for (c in children) {
+            val d = computeMaxDepth(c)
+            if (d > best) best = d
+        }
+        return 1 + best
+    }
+
+    fun pruneTree(root: AccessibilityNodeInfo?, maxNodes: Int = 15): PruneResult {
         val start = System.currentTimeMillis()
         if (root == null) {
-            return PruneResult(null, "{}", "{}", "[]", emptyList(), 0, 0, 0)
+            return PruneResult(null, "{}", "{}", "[]", "[]", "[]", "[]", emptyList(), 0, 0, 0, 0, 0, 0)
         }
 
         val rawCounter = AtomicInteger(0)
@@ -56,16 +78,26 @@ class SatPruner(private val includeBounds: Boolean = true) {
         val prunedRoot = traverse(root, rawCounter, prunedCounter, interactiveList)
         val overhead = System.currentTimeMillis() - start
         val json = if (prunedRoot != null) gson.toJson(prunedRoot) else "{}"
-        val compactJson = toCompactJson(interactiveList)
+        val filteredList = computeFilteredNodes(interactiveList)
+        val compactJson = toCompactJson(interactiveList, maxNodes = maxNodes)
+        val compactUnboundedJson = toCompactJson(interactiveList, maxNodes = -1)
+        val compactK10Json = toCompactJson(interactiveList, maxNodes = 10)
+        val compactK25Json = toCompactJson(interactiveList, maxNodes = 25)
 
         return PruneResult(
             root = prunedRoot,
             json = json,
             rawJson = rawJson,
             compactJson = compactJson,
+            compactUnboundedJson = compactUnboundedJson,
+            compactK10Json = compactK10Json,
+            compactK25Json = compactK25Json,
             interactiveNodes = interactiveList,
+            filteredInteractiveNodes = filteredList.size,
             totalRawNodes = rawCounter.get(),
             totalPrunedNodes = prunedCounter.get(),
+            rawDepth = computeMaxDepth(rawRoot),
+            prunedDepth = computeMaxDepth(prunedRoot),
             pruneOverheadMs = overhead
         )
     }
